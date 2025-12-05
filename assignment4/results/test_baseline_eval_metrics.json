@@ -1,0 +1,15 @@
+{
+  "total_count": 2,
+  "correct_count": 0,
+  "accuracy": 0.0,
+  "num_problems": 1,
+  "avg_rollouts_per_problem": 2.0,
+  "pass_at_k": {
+    "pass@1": 0.0,
+    "pass@2": 0.0
+  },
+  "k_values": [
+    1,
+    2
+  ]
+}

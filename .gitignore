@@ -13,8 +13,24 @@ train_100M/
 
 babylm_train.zip
 babylm_test.zip
+babylm_dev.zip
 *.pt
 llama_training/test
 llama_training/dev
 wandb
 checkpoints
+
+# macOS
+.DS_Store
+
+# Python virtual environment
+.venv/
+venv/
+env/
+
+# Archives
+*.zip
+
+# IDE
+.vscode/
+.idea/

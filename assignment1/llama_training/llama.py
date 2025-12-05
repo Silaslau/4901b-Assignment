@@ -100,7 +100,20 @@ class Attention(nn.Module):
         
         #TODO
         # ====================== Implement compute_query_key_value_scores here ======================
-        pass
+        bs, n_heads, seqlen_q, head_dim = query.shape
+        _, _, seqlen_k, _ = key.shape
+        scale = 1.0 / math.sqrt(head_dim)
+
+        # attention scores: (bs, heads, q_len, k_len)
+        att = torch.matmul(query, key.transpose(-1, -2)) * scale
+        # causal mask: prevent attending to future tokens
+        # mask shape (q_len, k_len)
+        causal_mask = torch.triu(torch.ones(seqlen_q, seqlen_k, device=att.device), diagonal=1).bool()
+        att = att.masked_fill(causal_mask, float('-inf'))
+        att = F.softmax(att, dim=-1)
+        att = self.attn_dropout(att)
+        out = torch.matmul(att, value)  # (bs, heads, q_len, head_dim)
+        return out
         # ====================== Implement compute_query_key_value_scores here ======================
 
 
@@ -286,7 +299,7 @@ class Llama(LlamaPreTrainedModel):
                 # select the single most likely index
                 #TODO
                 # ====================== Implement greedy sampling here ======================
-                pass
+                idx_next = torch.argmax(logits_last, dim=-1, keepdim=True)
                 # ====================== Implement greedy sampling here ======================
             else:
                 '''
@@ -300,12 +313,15 @@ class Llama(LlamaPreTrainedModel):
                 if top_k is not None:
                     #TODO
                     # ====================== Implement top-k sampling here ======================
-                    pass
+                    v, ix = torch.topk(logits_work, k=top_k, dim=-1)
+                    mask = torch.full_like(logits_work, float('-inf'))
+                    logits_work = mask.scatter(-1, ix, v)
                     # ====================== Implement top-k sampling here ======================
 
                 #TODO
                 # ====================== Implement temperature sampling here ======================
-                pass
+                probs = F.softmax(logits_work / float(temperature), dim=-1)
+                idx_next = torch.multinomial(probs, num_samples=1)
                 # ====================== Implement temperature sampling here ======================
 
             # append sampled index to the running sequence and continue

@@ -17,7 +17,6 @@ def retrieve_bad_words() -> set[str]:
         bad_words = [record.lower() for record in records]
         return set(bad_words)
 
-
 def html_to_text(html) -> str:
     """Converts HTML content to plain text..
     Args:
@@ -25,7 +24,34 @@ def html_to_text(html) -> str:
     Returns:
         str: Plain text extracted from HTML.
     """
-    pass 
+    # html comes as bytes; detect encoding robustly
+    try:
+        import chardet
+        det = chardet.detect(html if isinstance(html, (bytes, bytearray)) else bytes(str(html), 'utf-8', errors='ignore'))
+        encoding = det.get('encoding') or 'utf-8'
+    except Exception:
+        encoding = 'utf-8'
+
+    try:
+        text = html.decode(encoding, errors='ignore') if isinstance(html, (bytes, bytearray)) else str(html)
+    except Exception:
+        text = str(html)
+
+    # strip HTML using BeautifulSoup; drop script/style
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(text, 'html.parser')
+        for tag in soup(['script', 'style']):
+            tag.decompose()
+        plain = soup.get_text(separator='\n')
+    except Exception:
+        # fallback: naive tag removal
+        import re
+        plain = re.sub(r'<[^>]+>', ' ', text)
+    # normalize whitespace
+    lines = [ln.strip() for ln in plain.splitlines()]
+    lines = [ln for ln in lines if ln]
+    return '\n'.join(lines)
 
 def replace_pii(text: str) -> str:
     """Masks personally identifiable information (PII) from text with the specified masking formats.
@@ -34,8 +60,21 @@ def replace_pii(text: str) -> str:
     Returns:
         str: Text with PII obfuscated.
     """
-    # Replace US social security numbers (XXX-XX-XXXX format)
-    pass 
+    import re
+
+    def mask_digits_keep_symbols(m: re.Match) -> str:
+        s = m.group(0)
+        return ''.join('X' if ch.isdigit() else ch for ch in s)
+
+    # US Social Security Numbers: 123-45-6789 -> XXX-XX-XXXX (preserve dashes)
+    ssn_pattern = re.compile(r'\b\d{3}-\d{2}-\d{4}\b')
+    text = ssn_pattern.sub(lambda m: mask_digits_keep_symbols(m), text)
+
+    # +1-prefixed 10-digit US phone numbers, allow common separators
+    # Examples: +11234567890, +1 123 456 7890, +1-123-456-7890, +1.123.456.7890
+    phone_pattern = re.compile(r'\+1(?:[\s\-.]?\d){10}\b')
+    text = phone_pattern.sub(lambda m: mask_digits_keep_symbols(m), text)
+    return text 
     
 
 def clean_text(text: str) -> str:
@@ -45,7 +84,22 @@ def clean_text(text: str) -> str:
     Returns:
         str: cleaned document
     """
-    pass
+    import re
+    paragraphs = text.split("\n")
+    kept: list[str] = []
+    for p in paragraphs:
+        p_strip = p.strip()
+        if not p_strip:
+            continue
+        # Drop paragraphs that contain >100 consecutive alnum chars without whitespace
+        if re.search(r'[A-Za-z0-9]{101,}', p_strip):
+            continue
+        # Drop paragraphs without punctuation
+        import string
+        if not any(ch in string.punctuation for ch in p_strip):
+            continue
+        kept.append(p_strip)
+    return "\n".join(kept)
 
 
 def heuristic_quality_filter(text: str) -> bool:
@@ -55,7 +109,31 @@ def heuristic_quality_filter(text: str) -> bool:
     Returns:
         bool: returns True if the document passes the filters, False otherwise.
     """
-    pass 
+    import string
+    t = text or ""
+    # some non-whitespace content
+    if not any(not ch.isspace() for ch in t):
+        return False
+
+    # at least one punctuation
+    if not any(ch in string.punctuation for ch in t):
+        return False
+
+    # 80%+ characters are alnum, punctuation, or whitespace
+    total = len(t)
+    if total == 0:
+        return False
+    allowed = sum(1 for ch in t if ch.isalnum() or ch in string.punctuation or ch.isspace())
+    if allowed / total < 0.8:
+        return False
+
+    # no bad words
+    bad = retrieve_bad_words()
+    lower_t = t.lower()
+    for bw in bad:
+        if bw and bw in lower_t:
+            return False
+    return True 
 
 
 def is_english_text(text: str) -> bool:
@@ -65,7 +143,19 @@ def is_english_text(text: str) -> bool:
     Returns:
         bool: True if text is primarily English, False otherwise
     """
-    pass
+    import string
+    t = text or ""
+    if not t:
+        return False
+    # Consider only printable characters
+    printable = [ch for ch in t if ch.isprintable()]
+    if not printable:
+        return False
+    english_like = set(string.ascii_letters + string.digits + string.punctuation + string.whitespace)
+    eng_count = sum(1 for ch in printable if ch in english_like)
+    ratio = eng_count / len(printable)
+    # require high proportion of ASCII-printable characters
+    return ratio >= 0.85
     
 
 def deduplicate_texts(texts: list[str]) -> list[str]:
@@ -75,8 +165,40 @@ def deduplicate_texts(texts: list[str]) -> list[str]:
     Returns:
         list[str]: Deduplicated list of texts. Implemented a simple Jaccard similarity based deduplication.
     """
-    pass
+    import re
+    def to_tokens(s: str) -> set[str]:
+        # tokenize to alnum words, lowercased
+        return set(re.findall(r"\w+", (s or '').lower()))
 
+    kept: list[str] = []
+    kept_tokens: list[set[str]] = []
+    jaccard_threshold = 0.9
+    for s in texts:
+        tokens = to_tokens(s)
+        if not tokens:
+            # keep empty-ish once
+            if not kept:
+                kept.append(s)
+                kept_tokens.append(tokens)
+            continue
+        duplicate = False
+        for kt in kept_tokens:
+            if not kt and not tokens:
+                duplicate = True
+                break
+            inter = len(tokens & kt)
+            union = len(tokens | kt)
+            if union == 0:
+                sim = 1.0
+            else:
+                sim = inter / union
+            if sim >= jaccard_threshold:
+                duplicate = True
+                break
+        if not duplicate:
+            kept.append(s)
+            kept_tokens.append(tokens)
+    return kept
 
 if __name__ == '__main__' :
     parser = argparse.ArgumentParser()

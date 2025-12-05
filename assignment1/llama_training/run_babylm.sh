@@ -1,10 +1,9 @@
 
 # If you don't want to use WANDB for logging, simply ignore this line and the script will still print out metrics
-export WANDB_API_KEY=YOUR_WANDB_API_KEY
-
+export WANDB_API_KEY='5fc2cbfe24fba7e5a54aab68756a5df407187f9c'
 
 python run_llama.py \
-  --run_name run6-fix-loss \
+  --run_name new_baby_a100 \
   --option pretrain \
   --data_path train_100M \
   --block_size  256 \

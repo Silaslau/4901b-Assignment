@@ -50,16 +50,17 @@ class WarmupLearningRateScheduler:
 
 	def lr_at_step(self, step: int) -> float:
 		#TODO
+		# Linear warmup from 0 to base_lr over warmup_steps (inclusive),
+		# then keep constant at base_lr.
+		if self.warmup_steps <= 0:
+			return float(self.base_lr)
+		if step <= 0:
+			return 0.0
+		if step < self.warmup_steps:
+			return float(self.base_lr) * (float(step) / float(self.warmup_steps))
+		return float(self.base_lr)
 		# ====================== Implement lr_at_step here ======================
-		# Implement a linear warmup learning rate scheduler.
-		#
-		# Args:
-		#     step (int): Current training step (0-indexed)
-		#
-		# Returns:
-		#     float: Learning rate for the given step
-		pass
-		# ====================== Implement lr_at_step here ======================
+  
 
 	def __call__(self, step: int) -> float:
 		return self.lr_at_step(step)

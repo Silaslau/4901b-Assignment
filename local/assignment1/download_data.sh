@@ -10,17 +10,27 @@ echo "Downloading Common Crawl data to data_preprocess directory..."
 cd data_preprocess
 ROOT=https://data.commoncrawl.org/crawl-data/CC-MAIN-2018-17/segments/1524125937193.1/
 
-# Note: the --no-clobber arg required curl 7.83. If it doesn't work for you,
-# you can either update curl or remove that argument.
+# Helper: prefer wget -nc; fallback to curl -L
+download() {
+  local out="$1"
+  local url="$2"
+  if command -v wget >/dev/null 2>&1; then
+    echo "wget -nc $url -> $out"
+    wget -nc -O "$out" "$url"
+  else
+    echo "curl -L $url -> $out"
+    curl -L -o "$out" "$url"
+  fi
+}
 
-curl -o data.warc.gz --no-clobber ${ROOT}warc/CC-MAIN-20180420081400-20180420101400-00000.warc.gz
-gunzip data.warc.gz
+download data.warc.gz ${ROOT}warc/CC-MAIN-20180420081400-20180420101400-00000.warc.gz
+[ -f data.warc.gz ] && gunzip -f data.warc.gz
 
-curl -o data.wet.gz --no-clobber ${ROOT}wet/CC-MAIN-20180420081400-20180420101400-00000.warc.wet.gz
-gunzip data.wet.gz
+download data.wet.gz ${ROOT}wet/CC-MAIN-20180420081400-20180420101400-00000.warc.wet.gz
+[ -f data.wet.gz ] && gunzip -f data.wet.gz
 
-curl -o data.wat.gz --no-clobber ${ROOT}wat/CC-MAIN-20180420081400-20180420101400-00000.warc.wat.gz
-gunzip data.wat.gz
+download data.wat.gz ${ROOT}wat/CC-MAIN-20180420081400-20180420101400-00000.warc.wat.gz
+[ -f data.wat.gz ] && gunzip -f data.wat.gz
 
 echo "Common Crawl data download completed."
 cd ..
